@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Posting List Builder — AWM</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap');
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'DM Sans', system-ui, -apple-system, sans-serif; }
+  :root {
+    --bg: #faf8f4;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #6b6b6b;
+    --border: #e8e4dc;
+    --border-strong: #d4cfc4;
+    --accent: #c2410c;
+    --accent-soft: #fed7aa;
+    --accent-bg: #fff7ed;
+    --error: #b91c1c;
+    --error-bg: #fef2f2;
+    --success: #047857;
+  }
+  .font-display { font-family: 'Fraunces', Georgia, serif; }
+  .font-body { font-family: 'DM Sans', system-ui, -apple-system, sans-serif; }
+  input, select, textarea, button { font-family: inherit; font-size: 14px; }
+  input[type="text"], input[type="date"], input[type="number"], textarea, select {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: var(--text);
+    transition: border-color 0.15s;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  .label { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; display: block; }
+  .btn-primary { background: var(--accent); color: white; padding: 10px 18px; border-radius: 6px; font-weight: 600; transition: opacity 0.15s; font-size: 14px; border: none; cursor: pointer; }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-secondary { background: var(--card); color: var(--text); padding: 8px 14px; border-radius: 6px; border: 1px solid var(--border-strong); font-weight: 500; font-size: 13px; transition: background 0.15s; cursor: pointer; }
+  .btn-secondary:hover { background: #f5f2ec; }
+  .btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-icon { padding: 6px; color: var(--muted); border-radius: 4px; transition: all 0.15s; background: none; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .btn-icon:hover { color: var(--accent); background: var(--accent-bg); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+  .info-box { background: var(--accent-bg); border: 1px solid var(--accent-soft); border-radius: 6px; padding: 12px; font-size: 13px; color: #7c2d12; }
+  .error-box { background: var(--error-bg); border: 1px solid #fecaca; border-radius: 6px; padding: 10px; font-size: 12px; color: var(--error); }
+
+  .max-w-6xl { max-width: 72rem; }
+  .mx-auto { margin-left: auto; margin-right: auto; }
+  .px-6 { padding-left: 1.5rem; padding-right: 1.5rem; }
+  .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
+  .mb-8 { margin-bottom: 2rem; }
+  .mb-4 { margin-bottom: 1rem; }
+  .mb-3 { margin-bottom: 0.75rem; }
+  .mb-2 { margin-bottom: 0.5rem; }
+  .mt-2 { margin-top: 0.5rem; }
+  .mt-3 { margin-top: 0.75rem; }
+  .mt-4 { margin-top: 1rem; }
+  .pb-6 { padding-bottom: 1.5rem; }
+  .p-4 { padding: 1rem; }
+  .p-5 { padding: 1.25rem; }
+  .p-6 { padding: 1.5rem; }
+  .border-b { border-bottom: 1px solid var(--border); }
+  .flex { display: flex; }
+  .grid { display: grid; }
+  .items-center { align-items: center; }
+  .items-end { align-items: flex-end; }
+  .items-start { align-items: flex-start; }
+  .justify-between { justify-content: space-between; }
+  .justify-center { justify-content: center; }
+  .gap-2 { gap: 0.5rem; }
+  .gap-3 { gap: 0.75rem; }
+  .gap-4 { gap: 1rem; }
+  .space-y-2 > * + * { margin-top: 0.5rem; }
+  .text-center { text-align: center; }
+  .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+  @media (min-width: 768px) {
+    .md\\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  .drop-zone {
+    border: 2px dashed var(--border-strong);
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .drop-zone:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef } = React;
+
+if (!window.storage) {
+  window.storage = {
+    get: async (key) => {
+      try { const v = localStorage.getItem(key); return v ? { value: v } : null; } catch { return null; }
+    },
+    set: async (key, value) => {
+      try { localStorage.setItem(key, value); return { value }; } catch { return null; }
+    }
+  };
+}
+
+const Icon = ({ children, size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
+);
+const Plus = (p) => <Icon {...p}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></Icon>;
+const Trash2 = (p) => <Icon {...p}><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></Icon>;
+const RotateCcw = (p) => <Icon {...p}><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></Icon>;
+const FileText = (p) => <Icon {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></Icon>;
+const Users = (p) => <Icon {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></Icon>;
+const PanelLeftOpen = (p) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></Icon>;
+const PanelLeftClose = (p) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></Icon>;
+const Image = (p) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></Icon>;
+const Video = (p) => <Icon {...p}><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></Icon>;
+const AlertTriangle = (p) => <Icon {...p}><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></Icon>;
+const Download = (p) => <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></Icon>;
+
+const STORAGE_KEY = 'awm-posting-list-v1';
+
+const DEFAULT_TYPES = [
+  { label: 'OnlyFans Feed Posts', code: 'OF' },
+  { label: 'OnlyFans Stories', code: 'OF_Stories' },
+  { label: 'Instagram Stories', code: 'IG_Stories' },
+];
+const DEFAULT_CREATORS = ['Sydney', 'Nora', 'Violet'];
+
+function stripExt(name) {
+  if (!name) return '';
+  const idx = name.lastIndexOf('.');
+  return idx > 0 ? name.slice(0, idx) : name;
+}
+
+function getMediaType(file) {
+  if (!file) return null;
+  if (file.type.startsWith('image/')) return 'image';
+  if (file.type.startsWith('video/')) return 'video';
+  // Fallback by extension
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (['jpg','jpeg','png','gif','webp','heic','heif','bmp'].includes(ext)) return 'image';
+  if (['mp4','mov','m4v','webm','avi','mkv','hevc'].includes(ext)) return 'video';
+  return null;
+}
+
+// Process an image file -> PNG blob, resized to maxDim
+async function processImage(file, maxDim = 1000) {
+  return new Promise((resolve, reject) => {
+    const img = new window.Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      canvas.toBlob((blob) => {
+        URL.revokeObjectURL(url);
+        if (blob) resolve({ blob, width, height });
+        else reject(new Error('Canvas toBlob failed'));
+      }, 'image/png');
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Image format not supported by your browser (likely HEIC). Upload a manual thumbnail.'));
+    };
+    img.src = url;
+  });
+}
+
+// Extract a frame from a video at ~1s, return PNG blob
+async function extractVideoFrame(file, maxDim = 1000) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    const url = URL.createObjectURL(file);
+    let settled = false;
+
+    const cleanup = () => { URL.revokeObjectURL(url); };
+
+    const fail = (msg) => {
+      if (settled) return; settled = true; cleanup();
+      reject(new Error(msg));
+    };
+    const ok = (data) => {
+      if (settled) return; settled = true; cleanup();
+      resolve(data);
+    };
+
+    video.onloadedmetadata = () => {
+      const seekTime = Math.min(1, (video.duration || 1) * 0.1);
+      try { video.currentTime = seekTime; } catch (e) { fail('Cannot seek video'); }
+    };
+    video.onseeked = () => {
+      try {
+        let width = video.videoWidth;
+        let height = video.videoHeight;
+        if (!width || !height) { fail('Video has no frame'); return; }
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width; canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, width, height);
+        canvas.toBlob((blob) => {
+          if (blob) ok({ blob, width, height });
+          else fail('Could not capture frame');
+        }, 'image/png');
+      } catch (e) { fail('Frame capture failed'); }
+    };
+    video.onerror = () => fail('Video codec not supported (likely HEVC/H.265 from iPhone). Upload a manual thumbnail.');
+    setTimeout(() => fail('Video loading timed out'), 30000);
+    video.src = url;
+  });
+}
+
+async function processFile(file) {
+  const mediaType = getMediaType(file);
+  if (!mediaType) throw new Error('Unsupported file type');
+  if (mediaType === 'image') return { ...(await processImage(file)), mediaType };
+  return { ...(await extractVideoFrame(file)), mediaType };
+}
+
+function App() {
+  const [currentView, setCurrentView] = useState('builder');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [types, setTypes] = useState(DEFAULT_TYPES);
+  const [creators, setCreators] = useState(DEFAULT_CREATORS);
+  const [selectedType, setSelectedType] = useState('OF');
+  const [startDate, setStartDate] = useState('');
+  const [creator, setCreator] = useState('');
+  const [posts, setPosts] = useState([]);
+  const [generating, setGenerating] = useState(false);
+  const [statusMsg, setStatusMsg] = useState('');
+  const [loaded, setLoaded] = useState(false);
+
+  // Directory management
+  const [newTypeLabel, setNewTypeLabel] = useState('');
+  const [newTypeCode, setNewTypeCode] = useState('');
+  const [newCreatorName, setNewCreatorName] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await window.storage.get(STORAGE_KEY);
+        if (r?.value) {
+          const s = JSON.parse(r.value);
+          if (Array.isArray(s.types)) setTypes(s.types);
+          if (Array.isArray(s.creators)) setCreators(s.creators);
+          if (typeof s.selectedType === 'string') setSelectedType(s.selectedType);
+        }
+      } catch (e) {}
+      setLoaded(true);
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    const state = { types, creators, selectedType };
+    window.storage.set(STORAGE_KEY, JSON.stringify(state)).catch(() => {});
+  }, [types, creators, selectedType, loaded]);
+
+  const addPost = () => {
+    setPosts(p => [...p, { id: Date.now() + Math.random(), file: null, filename: '', mediaType: null, thumbnailBlob: null, thumbnailWidth: 0, thumbnailHeight: 0, status: 'empty', error: '' }]);
+  };
+
+  const removePost = (id) => setPosts(p => p.filter(x => x.id !== id));
+
+  const updatePost = (id, patch) => setPosts(p => p.map(x => x.id === id ? { ...x, ...patch } : x));
+
+  const handleFileSelect = async (postId, fileList) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    // First file goes to the current post; additional files spawn new posts
+    const [first, ...rest] = files;
+    await processPostFile(postId, first);
+
+    for (const extra of rest) {
+      const newId = Date.now() + Math.random();
+      setPosts(p => [...p, { id: newId, file: null, filename: '', mediaType: null, thumbnailBlob: null, thumbnailWidth: 0, thumbnailHeight: 0, status: 'empty', error: '' }]);
+      // Delay slightly to ensure state updates serially
+      await new Promise(r => setTimeout(r, 0));
+      await processPostFile(newId, extra);
+    }
+  };
+
+  const processPostFile = async (postId, file) => {
+    const mediaType = getMediaType(file) || (file.type.startsWith('video') ? 'video' : 'image');
+    updatePost(postId, { file, filename: stripExt(file.name), mediaType, status: 'processing', error: '' });
+    try {
+      const { blob, width, height, mediaType: detectedType } = await processFile(file);
+      updatePost(postId, { thumbnailBlob: blob, thumbnailWidth: width, thumbnailHeight: height, mediaType: detectedType, status: 'ready', error: '' });
+    } catch (e) {
+      updatePost(postId, { status: 'failed', error: e.message });
+    }
+  };
+
+  const handleManualThumb = async (postId, file) => {
+    try {
+      const { blob, width, height } = await processImage(file);
+      updatePost(postId, { thumbnailBlob: blob, thumbnailWidth: width, thumbnailHeight: height, status: 'ready', error: '' });
+    } catch (e) {
+      updatePost(postId, { error: 'Manual thumbnail failed: ' + e.message });
+    }
+  };
+
+  const resetSession = () => {
+    if (!window.confirm('Reset the current session? All uploaded files and posts will be cleared.')) return;
+    setPosts([]);
+    setStartDate('');
+    setCreator('');
+    setStatusMsg('');
+  };
+
+  const addType = () => {
+    const label = newTypeLabel.trim();
+    const code = newTypeCode.trim();
+    if (!label || !code) { window.alert('Both label and code are required.'); return; }
+    if (types.some(t => t.code === code)) { window.alert('Code already exists.'); return; }
+    setTypes(p => [...p, { label, code }]);
+    setNewTypeLabel(''); setNewTypeCode('');
+  };
+  const removeType = (code) => {
+    if (!window.confirm(`Remove type "${code}"?`)) return;
+    setTypes(p => p.filter(t => t.code !== code));
+  };
+  const addCreator = () => {
+    const name = newCreatorName.trim();
+    if (!name) return;
+    if (creators.includes(name)) { window.alert('Creator already exists.'); return; }
+    setCreators(p => [...p, name]);
+    setNewCreatorName('');
+  };
+  const removeCreator = (name) => {
+    if (!window.confirm(`Remove creator "${name}"?`)) return;
+    setCreators(p => p.filter(c => c !== name));
+  };
+
+  const canGenerate = startDate && creator && selectedType && posts.length > 0 && posts.every(p => p.status === 'ready');
+  const pendingPosts = posts.filter(p => p.status !== 'ready').length;
+
+  const buildFilename = () => {
+    const cleanCreator = (creator || 'Creator').replace(/\s+/g, '_');
+    const code = selectedType || 'POST';
+    const date = startDate || new Date().toISOString().slice(0, 10);
+    return `${date}_${code}_${cleanCreator}.docx`;
+  };
+
+  const generateDoc = async () => {
+    if (!canGenerate) { setStatusMsg('Fill all fields and make sure every post has a thumbnail ready.'); return; }
+    setGenerating(true);
+    setStatusMsg('Building document…');
+    try {
+      const { Document, Packer, Paragraph, ImageRun, TextRun, HeadingLevel } = window.docx;
+      const TARGET_WIDTH = 280;
+
+      const children = [
+        new Paragraph({ text: 'Posting Schedule', heading: HeadingLevel.HEADING_1 }),
+        new Paragraph({ text: '' }),
+      ];
+
+      for (let i = 0; i < posts.length; i++) {
+        const post = posts[i];
+        const arrayBuffer = await post.thumbnailBlob.arrayBuffer();
+        const aspectRatio = post.thumbnailWidth && post.thumbnailHeight ? post.thumbnailWidth / post.thumbnailHeight : (3/4);
+        const dispW = TARGET_WIDTH;
+        const dispH = Math.round(TARGET_WIDTH / aspectRatio);
+
+        children.push(new Paragraph({
+          children: [new TextRun({ text: `${i + 1}. Post - `, bold: true })],
+        }));
+        children.push(new Paragraph({ text: '' }));
+        children.push(new Paragraph({
+          children: [new ImageRun({
+            data: arrayBuffer,
+            transformation: { width: dispW, height: dispH },
+            type: 'png',
+          })],
+        }));
+        children.push(new Paragraph({ text: '' }));
+        children.push(new Paragraph({ text: post.mediaType === 'video' ? 'Video:' : 'Picture:' }));
+        children.push(new Paragraph({ text: '' }));
+        children.push(new Paragraph({ text: post.filename }));
+        children.push(new Paragraph({ text: '' }));
+        children.push(new Paragraph({ text: 'Caption:' }));
+        children.push(new Paragraph({ text: '' }));
+      }
+
+      const doc = new Document({ sections: [{ properties: {}, children }] });
+      const blob = await Packer.toBlob(doc);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = buildFilename();
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setStatusMsg('Document downloaded.');
+    } catch (e) {
+      console.error(e);
+      setStatusMsg('Error: ' + e.message);
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  return (
+    <div className="font-body" style={{ background: 'var(--bg)', minHeight: '100vh', color: 'var(--text)', display: 'flex' }}>
+      {/* Sidebar */}
+      <aside style={{
+        width: sidebarOpen ? '240px' : '64px',
+        flexShrink: 0,
+        background: 'var(--card)',
+        borderRight: '1px solid var(--border)',
+        transition: 'width 0.2s ease',
+        position: 'sticky',
+        top: 0,
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+        padding: '16px 10px',
+        overflowY: 'auto'
+      }}>
+        <button
+          onClick={() => setSidebarOpen(!sidebarOpen)}
+          className="btn-icon"
+          style={{ alignSelf: sidebarOpen ? 'flex-end' : 'center', marginBottom: '16px' }}
+          title={sidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
+        >
+          {sidebarOpen ? <PanelLeftClose size={18} /> : <PanelLeftOpen size={18} />}
+        </button>
+        <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          {[
+            { id: 'builder', label: 'Posting List', Icon: FileText },
+            { id: 'manage', label: 'Manage Directory', Icon: Users }
+          ].map(item => {
+            const active = currentView === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setCurrentView(item.id)}
+                title={!sidebarOpen ? item.label : ''}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: sidebarOpen ? '10px 12px' : '10px',
+                  justifyContent: sidebarOpen ? 'flex-start' : 'center',
+                  background: active ? 'var(--accent-bg)' : 'transparent',
+                  color: active ? 'var(--accent)' : 'var(--text)',
+                  border: 'none',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                  fontSize: '14px',
+                  fontWeight: active ? 600 : 500,
+                  fontFamily: 'inherit',
+                  textAlign: 'left'
+                }}
+              >
+                <item.Icon size={18} />
+                {sidebarOpen && <span style={{ whiteSpace: 'nowrap' }}>{item.label}</span>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {sidebarOpen && (
+          <>
+            <div style={{ marginTop: '20px', padding: '10px 12px', background: 'var(--bg)', borderRadius: '6px', fontSize: '12px', color: 'var(--muted)', lineHeight: 1.6 }}>
+              <div><strong style={{ color: 'var(--text)' }}>{posts.length}</strong> post{posts.length !== 1 ? 's' : ''}</div>
+              {pendingPosts > 0 && <div style={{ color: 'var(--accent)' }}>{pendingPosts} need attention</div>}
+            </div>
+
+            <div style={{ marginTop: 'auto', paddingTop: '20px' }}>
+              <button onClick={resetSession} disabled={posts.length === 0} className="btn-secondary" style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                <RotateCcw size={14} /> Reset session
+              </button>
+            </div>
+          </>
+        )}
+      </aside>
+
+      <main style={{ flex: 1, minWidth: 0 }}>
+        <div className="max-w-6xl mx-auto px-6 py-8">
+
+          {currentView === 'builder' && (<>
+            <div className="mb-8 pb-6 border-b">
+              <h1 className="font-display" style={{ fontWeight: 600, letterSpacing: '-0.02em', fontSize: '36px', lineHeight: 1.1 }}>Posting List Builder</h1>
+              <p className="mt-2" style={{ color: 'var(--muted)', fontSize: '15px' }}>
+                Upload pictures and videos, generate a Word doc ready for the copywriter.
+              </p>
+            </div>
+
+            <section className="mb-8">
+              <div className="card p-5">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="label">Type</label>
+                    <select value={selectedType} onChange={e => setSelectedType(e.target.value)}>
+                      {types.map(t => <option key={t.code} value={t.code}>{t.label}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label">Start date</label>
+                    <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                  </div>
+                  <div>
+                    <label className="label">Creator</label>
+                    <select value={creator} onChange={e => setCreator(e.target.value)}>
+                      <option value="">Select creator…</option>
+                      {creators.map(c => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="mb-8">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="font-display" style={{ fontWeight: 600, fontSize: '20px' }}>Posts</h2>
+                <button onClick={addPost} className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <Plus size={14} /> Add post
+                </button>
+              </div>
+
+              <div className="info-box mb-4">
+                <strong>Tip:</strong> Selecting multiple files at once on a single upload adds them as separate posts in order. iPhone HEVC videos may fail to preview — when that happens, upload a still image as a manual thumbnail for that post.
+              </div>
+
+              {posts.length === 0 && (
+                <div className="card p-6 text-center" style={{ color: 'var(--muted)' }}>
+                  No posts yet. Click "Add post" to start.
+                </div>
+              )}
+
+              {posts.map((post, idx) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  index={idx}
+                  onFileSelect={(files) => handleFileSelect(post.id, files)}
+                  onManualThumb={(file) => handleManualThumb(post.id, file)}
+                  onFilenameChange={(name) => updatePost(post.id, { filename: name })}
+                  onRemove={() => removePost(post.id)}
+                />
+              ))}
+
+              {posts.length > 0 && (
+                <button
+                  onClick={addPost}
+                  style={{
+                    width: '100%',
+                    padding: '14px',
+                    background: 'transparent',
+                    border: '2px dashed var(--border-strong)',
+                    borderRadius: '8px',
+                    color: 'var(--muted)',
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                    fontSize: '14px',
+                    fontWeight: 500,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                    marginTop: '12px'
+                  }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.color = 'var(--accent)'; }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border-strong)'; e.currentTarget.style.color = 'var(--muted)'; }}
+                >
+                  <Plus size={16} /> Add Post #{posts.length + 1}
+                </button>
+              )}
+            </section>
+
+            <div className="flex justify-center mb-4" style={{ flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+              <button
+                onClick={generateDoc}
+                disabled={!canGenerate || generating}
+                className="btn-primary"
+                style={{ fontSize: '16px', padding: '14px 36px', display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+              >
+                {generating ? <><span className="spinner"></span> Building…</> : <><Download size={16} /> Generate & download .docx</>}
+              </button>
+              {!canGenerate && posts.length > 0 && (
+                <div style={{ fontSize: '12px', color: 'var(--muted)', textAlign: 'center' }}>
+                  {!startDate && 'Pick a start date · '}
+                  {!creator && 'Pick a creator · '}
+                  {pendingPosts > 0 && `${pendingPosts} post${pendingPosts !== 1 ? 's' : ''} need attention`}
+                </div>
+              )}
+              {statusMsg && <div style={{ fontSize: '13px', color: statusMsg.startsWith('Error') ? 'var(--error)' : 'var(--muted)' }}>{statusMsg}</div>}
+            </div>
+
+            <div style={{ textAlign: 'center', color: 'var(--muted)', fontSize: '12px', paddingBottom: '24px' }}>
+              Uploaded files clear when you close the tab. Generate before leaving.
+            </div>
+          </>)}
+
+          {currentView === 'manage' && (<>
+            <div className="mb-8 pb-6 border-b">
+              <h1 className="font-display" style={{ fontWeight: 600, letterSpacing: '-0.02em', fontSize: '36px', lineHeight: 1.1 }}>Manage Directory</h1>
+              <p className="mt-2" style={{ color: 'var(--muted)', fontSize: '15px' }}>
+                Add or remove types and creators used in the posting list dropdowns.
+              </p>
+            </div>
+
+            <section className="mb-8">
+              <div className="card p-5" style={{ maxWidth: '640px' }}>
+                <h2 className="font-display mb-4" style={{ fontWeight: 600, fontSize: '18px' }}>Types</h2>
+                <div className="mb-4">
+                  <label className="label">Add new type</label>
+                  <div className="flex gap-2 mb-2">
+                    <input type="text" placeholder="Label (e.g. TikTok Posts)" value={newTypeLabel} onChange={e => setNewTypeLabel(e.target.value)} style={{ flex: 1 }} />
+                    <input type="text" placeholder="Code (e.g. TT)" value={newTypeCode} onChange={e => setNewTypeCode(e.target.value)} style={{ flex: '0 0 140px' }} />
+                    <button onClick={addType} className="btn-primary">Add</button>
+                  </div>
+                  <div style={{ fontSize: '11px', color: 'var(--muted)' }}>The code is used in the doc filename: <code>YYYY-MM-DD_CODE_Creator.docx</code></div>
+                </div>
+                <div className="space-y-2">
+                  {types.map(t => (
+                    <div key={t.code} className="flex items-center justify-between" style={{ padding: '8px 12px', background: 'var(--bg)', borderRadius: '4px' }}>
+                      <div>
+                        <div style={{ fontSize: '14px', fontWeight: 500 }}>{t.label}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--muted)', fontFamily: 'ui-monospace, monospace' }}>{t.code}</div>
+                      </div>
+                      <button onClick={() => removeType(t.code)} className="btn-icon" title={`Remove ${t.label}`}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <section className="mb-8">
+              <div className="card p-5" style={{ maxWidth: '640px' }}>
+                <h2 className="font-display mb-4" style={{ fontWeight: 600, fontSize: '18px' }}>Creators</h2>
+                <div className="mb-4">
+                  <label className="label">Add new creator</label>
+                  <div className="flex gap-2">
+                    <input type="text" placeholder="Creator name" value={newCreatorName} onChange={e => setNewCreatorName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addCreator(); }} style={{ flex: 1 }} />
+                    <button onClick={addCreator} className="btn-primary">Add</button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {creators.map(c => (
+                    <div key={c} className="flex items-center justify-between" style={{ padding: '8px 12px', background: 'var(--bg)', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '14px' }}>{c}</span>
+                      <button onClick={() => removeCreator(c)} className="btn-icon" title={`Remove ${c}`}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </>)}
+
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function PostCard({ post, index, onFileSelect, onManualThumb, onFilenameChange, onRemove }) {
+  const fileRef = useRef(null);
+  const thumbRef = useRef(null);
+  const [thumbUrl, setThumbUrl] = useState(null);
+
+  useEffect(() => {
+    if (post.thumbnailBlob) {
+      const url = URL.createObjectURL(post.thumbnailBlob);
+      setThumbUrl(url);
+      return () => URL.revokeObjectURL(url);
+    } else {
+      setThumbUrl(null);
+    }
+  }, [post.thumbnailBlob]);
+
+  return (
+    <div className="card p-4 mb-3">
+      <div className="flex gap-4" style={{ alignItems: 'flex-start' }}>
+        <div style={{ textAlign: 'center', flexShrink: 0, width: '40px' }}>
+          <div className="label">#</div>
+          <div className="font-display" style={{ color: 'var(--accent)', fontSize: '20px', fontWeight: 600 }}>{index + 1}</div>
+        </div>
+
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {post.status === 'empty' && (
+            <div
+              className="drop-zone"
+              onClick={() => fileRef.current?.click()}
+            >
+              Click to upload picture or video<br />
+              <span style={{ fontSize: '11px' }}>Tip: select multiple files to add them as separate posts</span>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => onFileSelect(e.target.files)}
+              />
+            </div>
+          )}
+
+          {post.status === 'processing' && (
+            <div className="flex items-center gap-2" style={{ padding: '12px' }}>
+              <span className="spinner"></span>
+              <span style={{ fontSize: '13px', color: 'var(--muted)' }}>Generating preview for {post.filename}…</span>
+            </div>
+          )}
+
+          {(post.status === 'ready' || (post.status === 'failed' && post.thumbnailBlob)) && (
+            <div className="flex gap-3" style={{ alignItems: 'flex-start' }}>
+              {thumbUrl && (
+                <img src={thumbUrl} alt="preview" style={{ width: '100px', height: 'auto', maxHeight: '140px', objectFit: 'cover', borderRadius: '4px', border: '1px solid var(--border)', flexShrink: 0 }} />
+              )}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="flex items-center gap-2 mb-2" style={{ fontSize: '12px', color: 'var(--muted)' }}>
+                  {post.mediaType === 'video' ? <><Video size={14} /> Video</> : <><Image size={14} /> Picture</>}
+                </div>
+                <label className="label">Filename (no extension)</label>
+                <input type="text" value={post.filename} onChange={e => onFilenameChange(e.target.value)} />
+              </div>
+            </div>
+          )}
+
+          {post.status === 'failed' && !post.thumbnailBlob && (
+            <div>
+              <div className="error-box mb-3">
+                <div className="flex items-center gap-2 mb-1" style={{ fontWeight: 600 }}>
+                  <AlertTriangle size={14} /> Preview failed
+                </div>
+                <div>{post.error}</div>
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '6px' }}>
+                Upload a manual thumbnail (a still image) for this video:
+              </div>
+              <div className="flex items-center gap-3">
+                <button onClick={() => thumbRef.current?.click()} className="btn-secondary">Upload thumbnail</button>
+                <span style={{ fontSize: '12px', color: 'var(--muted)' }}>{post.file?.name}</span>
+                <input
+                  ref={thumbRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => { if (e.target.files[0]) onManualThumb(e.target.files[0]); }}
+                />
+              </div>
+              <div style={{ marginTop: '10px' }}>
+                <label className="label">Filename (no extension)</label>
+                <input type="text" value={post.filename} onChange={e => onFilenameChange(e.target.value)} />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <button onClick={onRemove} className="btn-icon" title="Remove post">
+          <Trash2 size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>

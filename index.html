@@ -138,6 +138,8 @@ const Image = (p) => <Icon {...p}><rect x="3" y="3" width="18" height="18" rx="2
 const Video = (p) => <Icon {...p}><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></Icon>;
 const AlertTriangle = (p) => <Icon {...p}><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></Icon>;
 const Download = (p) => <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></Icon>;
+const GripVertical = (p) => <Icon {...p}><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></Icon>;
+const UploadCloud = (p) => <Icon {...p}><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/><polyline points="16 16 12 12 8 16"/></Icon>;
 
 const STORAGE_KEY = 'awm-posting-list-v1';
 
@@ -271,6 +273,12 @@ function App() {
   const [newTypeCode, setNewTypeCode] = useState('');
   const [newCreatorName, setNewCreatorName] = useState('');
 
+  // Drag state
+  const [draggingPostId, setDraggingPostId] = useState(null);
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const [dropIndicator, setDropIndicator] = useState(null); // { overId, position }
+  const dragCounterRef = useRef(0);
+
   useEffect(() => {
     (async () => {
       try {
@@ -300,32 +308,56 @@ function App() {
 
   const updatePost = (id, patch) => setPosts(p => p.map(x => x.id === id ? { ...x, ...patch } : x));
 
-  const handleFileSelect = async (postId, fileList) => {
-    const files = Array.from(fileList);
-    if (files.length === 0) return;
-
-    // First file goes to the current post; additional files spawn new posts
-    const [first, ...rest] = files;
-    await processPostFile(postId, first);
-
-    for (const extra of rest) {
-      const newId = Date.now() + Math.random();
-      setPosts(p => [...p, { id: newId, file: null, filename: '', mediaType: null, thumbnailBlob: null, thumbnailWidth: 0, thumbnailHeight: 0, status: 'empty', error: '' }]);
-      // Delay slightly to ensure state updates serially
-      await new Promise(r => setTimeout(r, 0));
-      await processPostFile(newId, extra);
-    }
-  };
-
-  const processPostFile = async (postId, file) => {
+  // Core: process a single file's preview and update its post
+  const processSingleFile = (postId, file) => {
     const mediaType = getMediaType(file) || (file.type.startsWith('video') ? 'video' : 'image');
     updatePost(postId, { file, filename: stripExt(file.name), mediaType, status: 'processing', error: '' });
-    try {
-      const { blob, width, height, mediaType: detectedType } = await processFile(file);
+    processFile(file).then(({ blob, width, height, mediaType: detectedType }) => {
       updatePost(postId, { thumbnailBlob: blob, thumbnailWidth: width, thumbnailHeight: height, mediaType: detectedType, status: 'ready', error: '' });
-    } catch (e) {
+    }).catch(e => {
       updatePost(postId, { status: 'failed', error: e.message });
+    });
+  };
+
+  // Unified entry point for adding files. They process in parallel.
+  // If targetPostId is given and that post is currently empty, the first file fills it; rest spawn new posts.
+  // Otherwise all files spawn new posts at the end.
+  const addFiles = (fileList, targetPostId = null) => {
+    const files = Array.from(fileList).filter(f => getMediaType(f));
+    if (files.length === 0) return;
+
+    let toProcess = [];
+
+    if (targetPostId != null) {
+      const target = posts.find(p => p.id === targetPostId);
+      if (target && target.status === 'empty') {
+        toProcess.push({ postId: targetPostId, file: files[0] });
+        for (let i = 1; i < files.length; i++) {
+          const id = Date.now() + Math.random() + i;
+          toProcess.push({ postId: id, file: files[i], create: true });
+        }
+      } else {
+        files.forEach((f, i) => {
+          const id = Date.now() + Math.random() + i;
+          toProcess.push({ postId: id, file: f, create: true });
+        });
+      }
+    } else {
+      files.forEach((f, i) => {
+        const id = Date.now() + Math.random() + i;
+        toProcess.push({ postId: id, file: f, create: true });
+      });
     }
+
+    // Create empty posts for the new ones (those needing creation)
+    const newPosts = toProcess.filter(t => t.create).map(t => ({
+      id: t.postId, file: t.file, filename: stripExt(t.file.name), mediaType: getMediaType(t.file),
+      thumbnailBlob: null, thumbnailWidth: 0, thumbnailHeight: 0, status: 'processing', error: ''
+    }));
+    if (newPosts.length > 0) setPosts(prev => [...prev, ...newPosts]);
+
+    // Kick off processing for all in parallel
+    toProcess.forEach(t => processSingleFile(t.postId, t.file));
   };
 
   const handleManualThumb = async (postId, file) => {
@@ -336,6 +368,62 @@ function App() {
       updatePost(postId, { error: 'Manual thumbnail failed: ' + e.message });
     }
   };
+
+  // Reorder posts: move draggedId to a position relative to targetId
+  const reorderPosts = (draggedId, targetId, position) => {
+    setPosts(prev => {
+      const draggedIdx = prev.findIndex(p => p.id === draggedId);
+      const targetIdx = prev.findIndex(p => p.id === targetId);
+      if (draggedIdx === -1 || targetIdx === -1 || draggedIdx === targetIdx) return prev;
+      const newPosts = [...prev];
+      const [dragged] = newPosts.splice(draggedIdx, 1);
+      let insertIdx = targetIdx;
+      if (draggedIdx < targetIdx) insertIdx -= 1;
+      if (position === 'after') insertIdx += 1;
+      newPosts.splice(insertIdx, 0, dragged);
+      return newPosts;
+    });
+  };
+
+  // Window-level drag & drop for bulk import
+  useEffect(() => {
+    const onDragEnter = (e) => {
+      if (e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) {
+        dragCounterRef.current += 1;
+        setDraggingFiles(true);
+      }
+    };
+    const onDragOver = (e) => {
+      if (e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    };
+    const onDragLeave = (e) => {
+      if (e.dataTransfer && e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) {
+        dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+        if (dragCounterRef.current === 0) setDraggingFiles(false);
+      }
+    };
+    const onDrop = (e) => {
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        e.preventDefault();
+        addFiles(e.dataTransfer.files);
+      }
+      dragCounterRef.current = 0;
+      setDraggingFiles(false);
+    };
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, [posts]);
 
   const resetSession = () => {
     if (!window.confirm('Reset the current session? All uploaded files and posts will be cleared.')) return;
@@ -439,7 +527,35 @@ function App() {
   };
 
   return (
-    <div className="font-body" style={{ background: 'var(--bg)', minHeight: '100vh', color: 'var(--text)', display: 'flex' }}>
+    <div className="font-body" style={{ background: 'var(--bg)', minHeight: '100vh', color: 'var(--text)', display: 'flex', position: 'relative' }}>
+      {/* Drag overlay */}
+      {draggingFiles && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(194, 65, 12, 0.08)',
+          border: '4px dashed var(--accent)',
+          zIndex: 9999,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          pointerEvents: 'none',
+          backdropFilter: 'blur(2px)'
+        }}>
+          <div style={{
+            background: 'var(--card)',
+            padding: '24px 40px',
+            borderRadius: '12px',
+            boxShadow: '0 10px 40px rgba(0,0,0,0.15)',
+            textAlign: 'center'
+          }}>
+            <div style={{ color: 'var(--accent)', marginBottom: '8px' }}><UploadCloud size={40} /></div>
+            <div className="font-display" style={{ fontSize: '20px', fontWeight: 600 }}>Drop files to add as posts</div>
+            <div style={{ color: 'var(--muted)', fontSize: '13px', marginTop: '4px' }}>Pictures and videos will be auto-processed</div>
+          </div>
+        </div>
+      )}
+
       {/* Sidebar */}
       <aside style={{
         width: sidebarOpen ? '240px' : '64px',
@@ -558,26 +674,90 @@ function App() {
               </div>
 
               <div className="info-box mb-4">
-                <strong>Tip:</strong> Selecting multiple files at once on a single upload adds them as separate posts in order. iPhone HEVC videos may fail to preview — when that happens, upload a still image as a manual thumbnail for that post.
+                <strong>Tip:</strong> Drag files from Finder anywhere on this page to add them as posts. Multi-select works too. Reorder posts by dragging them up or down. iPhone HEVC videos may fail to preview — when that happens, upload a still image as a manual thumbnail for that post.
               </div>
 
               {posts.length === 0 && (
-                <div className="card p-6 text-center" style={{ color: 'var(--muted)' }}>
-                  No posts yet. Click "Add post" to start.
+                <div
+                  className="drop-zone"
+                  style={{ padding: '60px 20px', fontSize: '16px' }}
+                  onClick={() => {
+                    const inp = document.createElement('input');
+                    inp.type = 'file';
+                    inp.accept = 'image/*,video/*';
+                    inp.multiple = true;
+                    inp.onchange = (e) => addFiles(e.target.files);
+                    inp.click();
+                  }}
+                >
+                  <div style={{ marginBottom: '8px' }}><UploadCloud size={32} /></div>
+                  <strong>Drop pictures and videos here</strong><br />
+                  <span style={{ fontSize: '13px' }}>or click to browse — select multiple to add them in bulk</span>
                 </div>
               )}
 
-              {posts.map((post, idx) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  index={idx}
-                  onFileSelect={(files) => handleFileSelect(post.id, files)}
-                  onManualThumb={(file) => handleManualThumb(post.id, file)}
-                  onFilenameChange={(name) => updatePost(post.id, { filename: name })}
-                  onRemove={() => removePost(post.id)}
-                />
-              ))}
+              {posts.map((post, idx) => {
+                const showIndicatorBefore = dropIndicator?.overId === post.id && dropIndicator.position === 'before';
+                const showIndicatorAfter = dropIndicator?.overId === post.id && dropIndicator.position === 'after';
+                return (
+                  <div key={post.id}>
+                    {showIndicatorBefore && (
+                      <div style={{ height: '3px', background: 'var(--accent)', borderRadius: '2px', margin: '4px 0' }} />
+                    )}
+                    <div
+                      draggable={true}
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', `post:${post.id}`);
+                        setDraggingPostId(post.id);
+                      }}
+                      onDragEnd={() => { setDraggingPostId(null); setDropIndicator(null); }}
+                      onDragOver={(e) => {
+                        if (e.dataTransfer.types && Array.from(e.dataTransfer.types).includes('Files')) return;
+                        if (draggingPostId == null || draggingPostId === post.id) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const position = (e.clientY - rect.top) < rect.height / 2 ? 'before' : 'after';
+                        if (dropIndicator?.overId !== post.id || dropIndicator?.position !== position) {
+                          setDropIndicator({ overId: post.id, position });
+                        }
+                      }}
+                      onDragLeave={(e) => {
+                        // Only clear if leaving the card entirely
+                        if (!e.currentTarget.contains(e.relatedTarget)) {
+                          if (dropIndicator?.overId === post.id) setDropIndicator(null);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) return; // let window handle
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (draggingPostId && draggingPostId !== post.id) {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const position = (e.clientY - rect.top) < rect.height / 2 ? 'before' : 'after';
+                          reorderPosts(draggingPostId, post.id, position);
+                        }
+                        setDraggingPostId(null);
+                        setDropIndicator(null);
+                      }}
+                      style={{ opacity: draggingPostId === post.id ? 0.4 : 1, transition: 'opacity 0.15s' }}
+                    >
+                      <PostCard
+                        post={post}
+                        index={idx}
+                        onFileSelect={(files) => addFiles(files, post.id)}
+                        onManualThumb={(file) => handleManualThumb(post.id, file)}
+                        onFilenameChange={(name) => updatePost(post.id, { filename: name })}
+                        onRemove={() => removePost(post.id)}
+                      />
+                    </div>
+                    {showIndicatorAfter && (
+                      <div style={{ height: '3px', background: 'var(--accent)', borderRadius: '2px', margin: '4px 0' }} />
+                    )}
+                  </div>
+                );
+              })}
 
               {posts.length > 0 && (
                 <button
@@ -713,21 +893,21 @@ function PostCard({ post, index, onFileSelect, onManualThumb, onFilenameChange, 
   }, [post.thumbnailBlob]);
 
   return (
-    <div className="card p-4 mb-3">
-      <div className="flex gap-4" style={{ alignItems: 'flex-start' }}>
-        <div style={{ textAlign: 'center', flexShrink: 0, width: '40px' }}>
-          <div className="label">#</div>
-          <div className="font-display" style={{ color: 'var(--accent)', fontSize: '20px', fontWeight: 600 }}>{index + 1}</div>
+    <div className="card p-4 mb-3" style={{ cursor: 'grab' }}>
+      <div className="flex gap-3" style={{ alignItems: 'flex-start' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flexShrink: 0, paddingTop: '4px', color: 'var(--muted)' }}>
+          <GripVertical size={16} />
+          <div className="font-display" style={{ color: 'var(--accent)', fontSize: '18px', fontWeight: 600, marginTop: '4px' }}>{index + 1}</div>
         </div>
 
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ flex: 1, minWidth: 0, cursor: 'default' }} onMouseDown={(e) => e.stopPropagation()}>
           {post.status === 'empty' && (
             <div
               className="drop-zone"
               onClick={() => fileRef.current?.click()}
             >
               Click to upload picture or video<br />
-              <span style={{ fontSize: '11px' }}>Tip: select multiple files to add them as separate posts</span>
+              <span style={{ fontSize: '11px' }}>or drag a file here · multiple files add as separate posts</span>
               <input
                 ref={fileRef}
                 type="file"
@@ -791,7 +971,7 @@ function PostCard({ post, index, onFileSelect, onManualThumb, onFilenameChange, 
           )}
         </div>
 
-        <button onClick={onRemove} className="btn-icon" title="Remove post">
+        <button onClick={onRemove} className="btn-icon" title="Remove post" onMouseDown={(e) => e.stopPropagation()}>
           <Trash2 size={16} />
         </button>
       </div>
